@@ -1,0 +1,6 @@
+---
+collections:
+
+# FOG
+  - name: community.general
+  - name: community.mysql

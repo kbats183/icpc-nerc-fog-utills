@@ -1,0 +1,302 @@
+---
+- name: Setup FOG server multicast config
+  hosts: fog
+  become: true
+  tasks:
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - python3-pip
+          - python3-dev
+          - pkg-config
+          - dbus-x11
+          - default-libmysqlclient-dev
+      register: pkg_result
+
+    - name: Add user fog to group fogproject
+      become: true
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        groups: fogproject
+        append: true
+
+    - name: Make fogproject system account
+      ansible.builtin.lineinfile:
+        path: /var/lib/AccountsService/users/fogproject
+        line: |
+          [User]
+          SystemAccount=true
+        create: true
+      notify: Restart accounts daemon
+
+    - name: Reboot if new packages were installed
+      become: true
+      ansible.builtin.reboot:
+        msg: "Rebooting after installing base packages"
+        connect_timeout: 5
+        reboot_timeout: 600
+        pre_reboot_delay: 5
+        post_reboot_delay: 10
+      when: pkg_result is changed
+
+    - name: Disable screen blanking and suspend (for user session)
+      become: true
+      become_user: "{{ ansible_user }}"
+      ansible.builtin.shell: |
+        dbus-launch gsettings set org.gnome.desktop.session idle-delay 0
+        dbus-launch gsettings set org.gnome.desktop.screensaver lock-enabled false
+        dbus-launch gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+        dbus-launch gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing'
+        dbus-launch gsettings set org.gnome.settings-daemon.plugins.power idle-dim false
+        dbus-launch gsettings set org.gnome.desktop.screensaver ubuntu-lock-on-suspend false
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/$(id -u {{ ansible_user }})/bus"
+      args:
+        creates: /opt/.fog_nerc.disable_screen_blanking
+      notify: Restart GDM
+      register: disable_screen_blanking
+    - name: Disable sleep and screen blank for GDM login screen
+      become: true
+      become_user: gdm
+      ansible.builtin.shell: |
+        dbus-launch gsettings set org.gnome.desktop.session idle-delay 0
+        dbus-launch gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+        dbus-launch gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing'
+        dbus-launch gsettings set org.gnome.settings-daemon.plugins.power idle-dim false
+      environment:
+        HOME: /var/lib/gdm3
+      args:
+        creates: /opt/.fog_nerc.disable_screen_blanking
+      notify: Restart GDM
+    - name: Create marker file for disable sleep and screen blank
+      ansible.builtin.file:
+        path: /opt/.fog_nerc.disable_screen_blanking
+        state: touch
+      when: disable_screen_blanking.rc == 0
+
+    - name: Copy desktop background
+      ansible.builtin.copy:
+        src: ../../files/fog/bg_nerc.png
+        dest: /var/www/fog/service/ipxe/bg_nerc.png
+
+    - name: Set desktop wallpaper for user fog
+      become: true
+      become_user: fog
+      ansible.builtin.shell: |
+        dbus-launch gsettings set org.gnome.desktop.background picture-uri "file:///var/www/fog/service/ipxe/bg_nerc.png"
+        dbus-launch gsettings set org.gnome.desktop.background picture-uri-dark "file:///var/www/fog/service/ipxe/bg_nerc.png"
+        dbus-launch gsettings set org.gnome.desktop.background picture-options 'zoom'
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/$(id -u {{ ansible_user }})/bus"
+      args:
+        creates: /opt/.fog_nerc.wallpaper_set
+      register: set_wallpaper
+      notify: Restart GDM
+    - name: Set lock screen wallpaper for GDM login screen
+      become: true
+      become_user: gdm
+      ansible.builtin.shell: |
+        dbus-launch gsettings set org.gnome.desktop.screensaver picture-uri "file:///var/www/fog/service/ipxe/bg_nerc.png"
+        dbus-launch gsettings set org.gnome.desktop.screensaver picture-options 'zoom'
+        dbus-launch gsettings set org.gnome.desktop.background picture-uri "file:///var/www/fog/service/ipxe/bg_nerc.png"
+        dbus-launch gsettings set org.gnome.desktop.background picture-options 'zoom'
+      # dbus-launch gsettings set org.gnome.login-screen disable-user-list true
+      environment:
+        HOME: /var/lib/gdm3
+      args:
+        creates: /opt/.fog_nerc.wallpaper_set
+      notify: Restart GDM
+    - name: Create marker file for desktop wallpaper
+      ansible.builtin.file:
+        path: /opt/.fog_nerc.wallpaper_set
+        state: touch
+      when: set_wallpaper.rc == 0
+
+    - name: Create FOG Web shortcut on desktop
+      become: true
+      become_user: fog
+      ansible.builtin.copy:
+        dest: "/home/{{ ansible_user }}/Desktop/FOG Web Interface.desktop"
+        content: |
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=FOG Web Interface
+          Comment=Open FOG Management Console
+          Exec=firefox http://localhost/fog
+          Icon=firefox
+          Terminal=false
+          Categories=Network;WebBrowser;
+        mode: '0755'
+    - name: Mark desktop shortcut as trusted
+      become: true
+      become_user: fog
+      ansible.builtin.shell: |
+        dbus-launch gio set "/home/{{ ansible_user }}/Desktop/FOG Web Interface.desktop" metadata::trusted true
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/$(id -u {{ ansible_user }})/bus"
+      args:
+        creates: /opt/.fog_nerc.desktop_icons_trusted
+      register: desktop_icons_trust_result
+    - name: Save marker for trusted desktop file
+      become: true
+      ansible.builtin.file:
+        path: /opt/.fog_nerc.desktop_icons_trusted
+        state: touch
+      when: desktop_icons_trust_result.rc == 0
+
+    - name: Copy patch file to target
+      ansible.builtin.copy:
+        src: ../../files/fog/fog_hostgetkey.patch
+        dest: /tmp/fog_hostgetkey.patch
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Apply patch to hostgetkey.php
+      ansible.builtin.command: patch -N /var/www/fog/status/hostgetkey.php /tmp/fog_hostgetkey.patch
+      args:
+        chdir: /var/www/fog/status
+        creates: /var/www/fog/.patched_hostgetkey
+      register: fog_patch_result
+      ignore_errors: yes
+    - name: Create marker file for applied patch
+      ansible.builtin.file:
+        path: /var/www/fog/.patched_hostgetkey
+        state: touch
+      when: fog_patch_result.rc == 0
+    - name: Show patch result
+      ansible.builtin.debug:
+        var: fog_patch_result.stdout_lines
+
+    - name: Copy iPXE init files to /var/www/fog/service/ipxe
+      ansible.builtin.copy:
+        src: '../../files/fog/{{ item }}'
+        dest: '/var/www/fog/service/ipxe/{{ item }}'
+        owner: www-data
+        group: www-data
+        mode: '0644'
+      loop:
+        - "init{{ fos_patch_suffix }}.xz"
+        - "bzImage{{ fos_patch_suffix }}"
+
+
+    - name: Install MySQL python package
+      ansible.builtin.pip:
+        name: PyMySQL
+    - name: Setup global configuration
+      community.mysql.mysql_query:
+        login_db: fog
+        login_user: fogmaster
+        login_password: '{{ fog_mysql_password }}'
+        query:
+        # use list of items
+        - UPDATE globalSettings SET settingValue = "LIST" WHERE settingKey = "FOG_VIEW_DEFAULT_SCREEN";
+
+        # use fos patch
+        - UPDATE globalSettings SET settingValue = "bzImage{{ fos_patch_suffix }}" WHERE settingKey = "FOG_TFTP_PXE_KERNEL";
+        - UPDATE globalSettings SET settingValue = "init{{ fos_patch_suffix }}.xz" WHERE settingKey = "FOG_PXE_BOOT_IMAGE";
+        - UPDATE globalSettings SET settingValue = "bg_nerc.png" WHERE settingKey = "FOG_IPXE_BG_FILE";
+
+        # run iperf in kernel
+        - UPDATE globalSettings SET settingValue = "run_iperf=true" WHERE settingKey = "FOG_KERNEL_ARGS";
+
+        # setup iPXE menu
+        - INSERT INTO pxeMenu (pxeName, pxeDesc, pxeParams, pxeRegOnly, pxeArgs, pxeDefault, pxeHotKeyEnable, pxeKeySequence) SELECT "fog.autoimage", "Register host and wait for task (autoimage)", "", 2, "mode=pulltask", 1, '0', "" WHERE NOT EXISTS ( SELECT 1 FROM pxeMenu WHERE pxeName = "fog.autoimage" );
+        - INSERT INTO pxeMenu (pxeName, pxeDesc, pxeParams, pxeRegOnly, pxeArgs, pxeDefault, pxeHotKeyEnable, pxeKeySequence) SELECT "fog.bash", "Enter FOG image bash", "", 2, "mode=bash", 0, '0', "" WHERE NOT EXISTS ( SELECT 1 FROM pxeMenu WHERE pxeName = "fog.bash" );
+
+
+        # prepare autoreg
+        - UPDATE globalSettings SET settingValue = 1 WHERE settingKey = "FOG_QUICKREG_AUTOPOP";
+        single_transaction: true
+
+    - name: Check systemd unit iperf monitor installation
+      ansible.builtin.stat:
+        path: /etc/systemd/system/iperf-monitor.service
+      register: iperf_unit
+
+    - name: Copy iperf-monitor script
+      ansible.builtin.copy:
+        src: ../../files/fog/iperf-monitor.sh
+        dest: /usr/local/bin/iperf-monitor.sh
+        mode: '0755'
+      when: not iperf_unit.stat.exists
+    - name: Copy iperf-monitor php printer
+      ansible.builtin.copy:
+        src: ../../files/fog/iperf-monitor.php
+        dest: /var/www/fog/service/iperf-monitor.php
+        # mode: '0755'
+        owner: www-data
+        group: www-data
+      # when: not iperf_unit.stat.exists
+    - name: Создать systemd unit для iperf3-monitor
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/iperf-monitor.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=iPerf3 Server with logging
+          After=network.target
+
+          [Service]
+          ExecStart=/usr/local/bin/iperf-monitor.sh
+          Restart=always
+
+          [Install]
+          WantedBy=multi-user.target
+      when: not iperf_unit.stat.exists
+    - name: Reload systemd configuration
+      ansible.builtin.systemd:
+        daemon_reload: yes
+      when: not iperf_unit.stat.exists
+    - name: Enable serive iperf-monitor
+      ansible.builtin.systemd:
+        name: iperf-monitor
+        enabled: yes
+        state: started
+      when: not iperf_unit.stat.exists
+    - name: Create "Iperf log" shortcut on desktop
+      become: true
+      become_user: fog
+      ansible.builtin.copy:
+        dest: "/home/{{ ansible_user }}/Desktop/Iperf log.desktop"
+        content: |
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=View iperf log
+          Comment=Open terminal to follow /opt/iperf.log
+          Exec=gnome-terminal -- bash -c "tail -f -n 0 /opt/iperf.log; exec bash"
+          Icon=utilities-terminal
+          Terminal=false
+          Categories=Utility;System;
+        mode: '0755'
+    - name: Allow launching of iperf log shortcut (remove untrusted warning)
+      become: true
+      become_user: "{{ ansible_user }}"
+      ansible.builtin.shell: |
+        gio set "/home/{{ ansible_user }}/Desktop/Iperf log.desktop" metadata::trusted true
+      args:
+        executable: /bin/bash
+      ignore_errors: true
+
+    - name: Copy iperf-multicast_trubleshooting_guild script
+      ansible.builtin.copy:
+        src: ../../files/fog/multicast_trubleshooting_guild.sh
+        dest: /home/{{ ansible_user }}/Desktop/multicast_trubleshooting_guild.sh
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: '0755'
+
+  handlers:
+    - name: Restart GDM
+      become: true
+      ansible.builtin.systemd:
+        name: gdm
+        state: restarted
+
+    - name: Restart accounts daemon
+      become: true
+      ansible.builtin.systemd:
+        name: accounts-daemon
+        state: restarted

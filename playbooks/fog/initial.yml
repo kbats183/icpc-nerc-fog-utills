@@ -1,0 +1,125 @@
+---
+- name: Setup FOG server base configuration
+  hosts: fog
+  become: true
+  tasks:
+    - name: Ensure ~/.ssh directory exists
+      file:
+        path: /home/fog/.ssh
+        state: directory
+        owner: fog
+        group: fog
+        mode: '0700'
+
+    - name: Allow fog user to run sudo without password
+      ansible.builtin.lineinfile:
+        path: /etc/sudoers.d/fog
+        create: yes
+        owner: root
+        group: root
+        mode: '0440'
+        line: "fog ALL=(ALL) NOPASSWD:ALL"
+        validate: "visudo -cf %s"
+
+    - name: Detect primary Ethernet interface (prefer enp/eth/ens/eno/enx)
+      set_fact:
+        ethernet_iface: >-
+          {{ (
+               (ansible_facts.interfaces
+                 | select('match','^(enp|eth|ens|eno|enx)')
+                 | list)
+               | default([])
+             )
+             | first
+             | default(ansible_default_ipv4.interface | default('enp1s0'))
+          }}
+
+    # ansible-galaxy collection install community.general
+    - name: Set static IP for ethernet interface via NetworkManager
+      nmcli:
+        conn_name: "{{ ethernet_iface }}"
+        ifname: "{{ ethernet_iface }}"
+        type: ethernet
+        ip4: "10.172.0.1/16"
+        gw4: "10.172.0.254"
+        state: present
+
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - unzip
+          - udpcast
+          - net-tools
+          - vim
+          - htop
+          - atop
+          - iftop
+          - curl
+          - iperf3
+          - build-essential
+          - git
+          - udpcast
+        state: present
+        update_cache: yes
+      register: pkg_result
+
+    - name: Reboot if new packages were installed
+      become: true
+      ansible.builtin.reboot:
+        msg: "Rebooting after installing base packages"
+        connect_timeout: 5
+        reboot_timeout: 600
+        pre_reboot_delay: 5
+        post_reboot_delay: 10
+      when: pkg_result is changed
+    - name: Create symlink for udp-sender
+      become: true
+      ansible.builtin.file:
+        src: /usr/bin/udp-sender
+        dest: /usr/local/sbin/udp-sender
+        state: link
+
+    # Installing FOG
+    - name: Download FOG stable zip
+      ansible.builtin.get_url:
+        url: https://github.com/FOGProject/fogproject/archive/stable.zip
+        dest: /tmp/fog-stable.zip
+        mode: '0644'
+      register: download_fog
+    - name: Unzip FOG archive
+      ansible.builtin.unarchive:
+        src: /tmp/fog-stable.zip
+        dest: /tmp/
+        remote_src: yes
+        creates: /tmp/fogproject-stable
+
+    - name: Create directory /opt/fog
+      ansible.builtin.file:
+        path: /opt/fog
+        state: directory
+
+    - name: Deploy .fogsettings with correct interface
+      become: true
+      ansible.builtin.template:
+        src: ../../files/fog/fogsettings.j2
+        dest: /opt/fog/.fogsettings
+        owner: fog
+        mode: '0644'
+
+    # - name: Run FOG installer in non-interactive mode
+    #   ansible.builtin.shell: |
+    #     # set environment variables for non-interactive install
+    #     export FOG_STATIC_IP="10.172.0.1"
+    #     export FOG_GATEWAY="10.172.0.254"
+    #     export FOG_NETMASK="255.255.0.0"
+    #     export FOG_HOSTNAME="fog-server"
+    #     export FOG_MYSQL_PASSWORD="this_password_was_redacted_out_from_git"
+    #     export FOG_ADMIN_PASSWORD="this_password_was_redacted_out_from_git"
+    #     ./installfog.sh -y
+    #   args:
+    #     executable: /bin/bash
+    #     chdir: /opt/fogproject-stable/bin
+    #     creates: /var/www/fog
+
+
+  handlers: []
