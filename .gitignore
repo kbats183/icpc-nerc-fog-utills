@@ -1,0 +1,21 @@
+# Local deployment inventory and credentials.
+/inventory/inventory.ini
+/inventory/local.*
+!/inventory/local.yml.example
+/.vault-pass
+
+# Original station files retained locally after the archive import.
+/files/fog/fog_ssh_key
+/files/fog/fog_ssh_key.pub
+/files/fog/fogsettings.j2
+/files/fog/bzImage_nerc_9f760bc
+/files/fog/bzImage_nerc_a70e1b9
+/files/fog/init_nerc_9f760bc.xz
+/files/fog/init_nerc_a70e1b9.xz
+/legacy/
+
+# Ansible runtime files and locally downloaded artifacts.
+/requirements.yml_*.md5
+/.ansible/
+*.retry
+/artifacts/

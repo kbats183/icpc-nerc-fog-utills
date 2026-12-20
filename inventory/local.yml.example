@@ -1,0 +1,11 @@
+---
+# Copy to local.yml and pass -e @inventory/local.yml.
+# Use repository URLs or filesystem paths accessible from the FOG server.
+fog_source_repo: https://github.com/FOGProject/fogproject.git
+fog_source_ref: cd60b891acadc912b591bd9e91dff9cedbabbe2c
+
+# Override when deploying a different prebuilt NERC initramfs.
+# fog_fos_init: init_nerc_1.8.1.xz
+# fog_nerc_default_menu: true
+# fog_manage_imaging_network: true
+# fog_imaging_interface: enp1s0

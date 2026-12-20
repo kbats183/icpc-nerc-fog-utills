@@ -1,0 +1,11 @@
+[Unit]
+Description=NERC iperf3 server
+After=network.target
+
+[Service]
+ExecStart=/usr/local/libexec/nerc-iperf
+DynamicUser=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
