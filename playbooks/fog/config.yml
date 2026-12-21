@@ -72,6 +72,15 @@
       ansible.builtin.assert:
         that: fog_boot_handler.stat.isreg | default(false)
 
+    - name: Install the standalone Debug completion endpoint
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../files/fog/nerc-debug-complete.php"
+        dest: "{{ fog_boot_dir | dirname }}/nerc-debug-complete.php"
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/bin/php -l %s
+
     - name: Copy the NERC initramfs
       ansible.builtin.copy:
         src: "{{ fog_fos_artifact_dir }}/{{ fog_fos_init }}"
