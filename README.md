@@ -47,11 +47,12 @@ local Unix socket with root socket authentication. Set `fog_db_name` or
 
 ## Deploy the prebuilt NERC initramfs
 
-The default artifact is `files/fog/init_nerc_1.8.1.xz`. Ansible verifies its
+The default artifact is `files/fog/init_nerc_1.8.1_84f9866.xz`. Ansible verifies its
 SHA-256 checksum on the controller before it copies the image to the directory
 configured by `FOG_TFTP_PXE_KERNEL_DIR`. The play uses the matching stock
-x86-64 FOG kernel by default. The bundled image repackages the official FOS
-1.8.1 x86-64 initramfs from commit `6911ffd7e24df6bd11fa50db9c8a8fe152e7f8f4`.
+x86-64 FOG kernel by default. The bundled NERC scripts are pinned to FOS commit
+`84f9866c7b86285ca80eb4060cc85f02643eb58e`. The base image is the official
+FOS 1.8.1 x86-64 initramfs from commit `6911ffd7e24df6bd11fa50db9c8a8fe152e7f8f4`.
 It replaces `bin/fog` and `bin/fog.auto.reg` and adds `bin/fog.nerc.wait`.
 The original initramfs SHA-256 is
 `b8f9e1dde31e3683f8c09b9a9885e88740e9f2f53af71eb29bd64f3abb8aa15e`.

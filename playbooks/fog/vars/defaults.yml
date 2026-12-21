@@ -11,7 +11,8 @@ fog_imaging_gateway: ""
 fog_db_name: fog
 fog_db_socket: /run/mysqld/mysqld.sock
 fog_fos_artifact_dir: "{{ playbook_dir }}/../../files/fog"
-fog_fos_init: init_nerc_1.8.1.xz
+fog_fos_source_ref: 84f9866c7b86285ca80eb4060cc85f02643eb58e
+fog_fos_init: "init_nerc_1.8.1_{{ fog_fos_source_ref[:7] }}.xz"
 fog_fos_kernel: bzImage
 fog_nerc_default_menu: false
 fog_nerc_iperf: true

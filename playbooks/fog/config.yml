@@ -17,6 +17,7 @@
     - name: Validate the FOS artifact names
       ansible.builtin.assert:
         that:
+          - fog_fos_source_ref is match('^[a-f0-9]{40}$')
           - fog_fos_init is match('^init_nerc_[A-Za-z0-9._-]+[.]xz$')
           - fog_fos_kernel is match('^bzImage(_[A-Za-z0-9._-]+)?$')
         fail_msg: Set fog_fos_init to the filename of the versioned NERC FOS release artifact.
