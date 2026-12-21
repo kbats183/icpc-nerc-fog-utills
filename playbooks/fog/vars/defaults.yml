@@ -13,11 +13,12 @@ fog_dhcp_range_start: 10.172.0.10
 fog_dhcp_range_end: 10.172.255.254
 fog_db_name: fog
 fog_db_socket: /run/mysqld/mysqld.sock
+fog_settings_cache_file: /opt/fog/cache/settings.cache.json
 fog_desktop_user: "{{ ansible_user | default('') }}"
 fog_fos_artifact_dir: "{{ playbook_dir }}/../../files/fog"
 fog_fos_source_ref: 5371f11ed737d44ff7bff1facb07df1ed1c411f3
 fog_fos_init: "init_nerc_1.8.1_{{ fog_fos_source_ref[:7] }}.xz"
 fog_fos_kernel: bzImage
-fog_nerc_default_menu: false
+fog_nerc_default_menu: true
 fog_nerc_iperf: true
 fog_nerc_quickreg_autopop: true

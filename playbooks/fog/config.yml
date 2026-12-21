@@ -214,7 +214,13 @@
           - "DELETE FROM pxeMenu WHERE pxeName = 'fog.bash' AND pxeArgs = 'mode=bash'"
       register: fog_menu_change
       changed_when: fog_menu_change.rowcount | sum > 0
-      notify: Invalidate the FOG settings cache
+      when: not ansible_check_mode
+
+    # A previous run may have updated the database while leaving an old cache.
+    - name: Invalidate the FOG settings cache
+      ansible.builtin.file:
+        path: "{{ fog_settings_cache_file }}"
+        state: absent
       when: not ansible_check_mode
 
     - name: Check for Apache's enabled configuration directory
@@ -279,8 +285,3 @@
         name: nerc-iperf.service
         daemon_reload: true
         state: restarted
-
-    - name: Invalidate the FOG settings cache
-      ansible.builtin.file:
-        path: "{{ fog_boot_dir | dirname | dirname }}/cache/settings.cache.json"
-        state: absent
