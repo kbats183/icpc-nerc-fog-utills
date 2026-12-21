@@ -1,7 +1,6 @@
 # Local deployment inventory and credentials.
 /inventory/inventory.ini
 /inventory/local.*
-!/inventory/local.yml.example
 /.vault-pass
 
 # Local SSH keys and archived station files.

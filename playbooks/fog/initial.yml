@@ -43,7 +43,7 @@
         that: fog_modern_source.stat.isreg | default(false)
         fail_msg: >-
           The pinned fork is older than this deployment. Set fog_source_repo and
-          fog_source_ref in your local override to a modern checkout.
+          fog_source_ref to a modern checkout.
 
     - name: Check that the selected imaging interface exists
       ansible.builtin.assert:

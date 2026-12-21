@@ -8,12 +8,12 @@ initramfs or arguments go through a fresh PXE boot for normal FOG task handling.
 
 ## Source pins
 
-The default FOG server pin points to the kbats fork. That historical commit
-predates this deployment. `inventory/local.yml.example` pins the modern FOG
-server. Pass your local copy as `-e @inventory/local.yml`, with
-`fog_source_repo` accessible from the target server and `fog_source_ref` set
-to the corresponding commit. The Ansible deployment takes the prebuilt NERC
-initramfs from the controller.
+The playbooks pin the FOG server to commit
+`cd60b891acadc912b591bd9e91dff9cedbabbe2c` from the kbats fork's `stable` branch.
+Deployment defaults live in `playbooks/fog/vars/defaults.yml`. To use a
+different checkout, override `fog_source_repo` and `fog_source_ref` with
+`-e`. The target server needs access to that repository. Ansible copies the
+prebuilt NERC initramfs from the controller.
 
 ## Prepare and install FOG
 
@@ -23,13 +23,11 @@ prompts for credentials. The first commit contains the original
 station files from the handoff archive, including its legacy credentials.
 
 ```bash
-cp inventory/local.yml.example inventory/local.yml
 ansible-galaxy collection install -r requirements.yml
-ansible-playbook playbooks/fog/initial.yml -e @inventory/local.yml --ask-become-pass
+ansible-playbook playbooks/fog/initial.yml --ask-become-pass
 ```
 
-By default, the playbook uses the server's existing network configuration. To
-write a NetworkManager profile for a dedicated imaging NIC, set
+To write a NetworkManager profile for a dedicated imaging NIC, set
 `fog_manage_imaging_network: true`, `fog_imaging_interface`, and optionally
 `fog_imaging_cidr` and `fog_imaging_gateway`. Activate the profile from the
 server console if changing the active connection.
@@ -38,15 +36,17 @@ The playbook runs the pinned upstream installer with `-y` by default, including
 on upgrades. Set `fog_run_installer: false` to prepare a checkout for a manual
 install. Use `fog_installer_args` for additional upstream CLI arguments.
 
-For an isolated imaging network, set `fog_isolated_dhcp: true`. Ansible selects
-the interface that already has `fog_imaging_cidr`, or uses the interface named
-in `fog_imaging_interface`. On Ubuntu it persists the static address in
+The default is an isolated Kea imaging network at `10.172.0.1/16`. Ansible
+selects the interface that already has this address, or uses the interface
+named in `fog_imaging_interface`. On first install, pass
+`-e fog_imaging_interface=eth0` if the imaging address is absent, substituting
+the server's interface name. On Ubuntu Ansible persists the static address in
 `/etc/netplan/99-nerc-fog-imaging.yaml` before invoking the installer. On Debian,
 configure the address before running the play. The installer uses Kea with the
 pool from `fog_dhcp_range_start` and `fog_dhcp_range_end`. A fresh install with
 these settings omits router and DNS options for imaging clients. The server
-can use another interface for installer downloads. Leave `fog_isolated_dhcp`
-disabled when a separate server provides DHCP.
+can use another interface for installer downloads. Set `fog_isolated_dhcp: false`
+when a separate server provides DHCP.
 
 To restore a missing address on an existing Ubuntu server without rerunning the
 installer, run the initial play with `--tags fog_imaging_network` and pass
@@ -60,18 +60,18 @@ a local Unix socket with root socket authentication. Set `fog_db_name` or
 
 ## Deploy the prebuilt NERC initramfs
 
-The default artifact is `files/fog/init_nerc_1.8.1_84f9866.xz`. Ansible verifies its
+The default artifact is `files/fog/init_nerc_1.8.1_de518da.xz`. Ansible verifies its
 SHA-256 checksum on the controller before it copies the image to the directory
 configured by `FOG_TFTP_PXE_KERNEL_DIR`. The play uses the matching stock
 x86-64 FOG kernel by default. The bundled NERC scripts are pinned to FOS commit
-`84f9866c7b86285ca80eb4060cc85f02643eb58e`. The base image is the official
+`de518da1f55597435280e264fe750a68ed0a8adf`. The base image is the official
 FOS 1.8.1 x86-64 initramfs from commit `6911ffd7e24df6bd11fa50db9c8a8fe152e7f8f4`.
 It replaces `bin/fog` and `bin/fog.auto.reg` and adds `bin/fog.nerc.wait`.
 The original initramfs SHA-256 is
 `b8f9e1dde31e3683f8c09b9a9885e88740e9f2f53af71eb29bd64f3abb8aa15e`.
 
 ```bash
-ansible-playbook playbooks/fog/config.yml -e @inventory/local.yml --ask-become-pass
+ansible-playbook playbooks/fog/config.yml --ask-become-pass
 ```
 
 FOS maintainers build and publish new images from the NERC branch in the FOS
@@ -81,8 +81,12 @@ filename. For a custom kernel, install it in FOG's boot directory, sign it for
 your boot chain if using Secure Boot, and set `fog_fos_kernel` to its basename.
 
 On an x86-64 PXE client, select **Register host and wait for task (NERC)**, then
-queue a deploy to a disposable disk. Check that the host boots into the normal
-FOG task after queuing a capture. Set `fog_nerc_default_menu: true` to use NERC
+queue a deploy to a disposable disk. For a capture, confirm the task is queued
+and boot the client from its wired PXE entry. If you queue the capture while
+FOS is waiting, FOS reboots and the firmware selects the next boot device.
+Choose PXE again from the one-time boot menu, or put PXE before the local disk
+in the firmware boot order. FOG starts the queued capture automatically on
+the next PXE boot. Set `fog_nerc_default_menu: true` to use NERC
 as the countdown default on an x86-64 imaging network. The entry is installed
 without replacing an unrelated existing default unless that option is enabled.
 On migration, an old NERC countdown default is cleared when this option is off.

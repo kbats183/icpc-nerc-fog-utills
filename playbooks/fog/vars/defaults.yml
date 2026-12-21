@@ -1,6 +1,6 @@
 ---
 fog_source_repo: https://github.com/kbats183/fogproject.git
-fog_source_ref: 5f7a5006191427ade261feff70586be043756d8d
+fog_source_ref: cd60b891acadc912b591bd9e91dff9cedbabbe2c
 fog_source_dest: /opt/fogproject
 fog_run_installer: true
 fog_installer_args: []
@@ -8,14 +8,14 @@ fog_manage_imaging_network: false
 fog_imaging_interface: ""
 fog_imaging_cidr: 10.172.0.1/16
 fog_imaging_gateway: ""
-fog_isolated_dhcp: false
+fog_isolated_dhcp: true
 fog_dhcp_range_start: 10.172.0.10
 fog_dhcp_range_end: 10.172.255.254
 fog_db_name: fog
 fog_db_socket: /run/mysqld/mysqld.sock
 fog_desktop_user: "{{ ansible_user | default('') }}"
 fog_fos_artifact_dir: "{{ playbook_dir }}/../../files/fog"
-fog_fos_source_ref: 84f9866c7b86285ca80eb4060cc85f02643eb58e
+fog_fos_source_ref: de518da1f55597435280e264fe750a68ed0a8adf
 fog_fos_init: "init_nerc_1.8.1_{{ fog_fos_source_ref[:7] }}.xz"
 fog_fos_kernel: bzImage
 fog_nerc_default_menu: false
