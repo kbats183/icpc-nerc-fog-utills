@@ -38,14 +38,19 @@ The playbook runs the pinned upstream installer with `-y` by default, including
 on upgrades. Set `fog_run_installer: false` to prepare a checkout for a manual
 install. Use `fog_installer_args` for additional upstream CLI arguments.
 
-For a new server on an isolated imaging network, set `fog_isolated_dhcp: true`
-and have the static address from `fog_imaging_cidr` active before installing.
-Ansible selects the interface that has that address. Set
-`fog_imaging_interface` if you want to name it explicitly. The installer uses
-Kea with the pool from `fog_dhcp_range_start` and `fog_dhcp_range_end`. A fresh
-install with these settings omits router and DNS options for imaging clients.
-The server can use another interface for installer downloads. Leave
-`fog_isolated_dhcp` disabled when a separate server provides DHCP.
+For an isolated imaging network, set `fog_isolated_dhcp: true`. Ansible selects
+the interface that already has `fog_imaging_cidr`, or uses the interface named
+in `fog_imaging_interface`. On Ubuntu it persists the static address in
+`/etc/netplan/99-nerc-fog-imaging.yaml` before invoking the installer. On Debian,
+configure the address before running the play. The installer uses Kea with the
+pool from `fog_dhcp_range_start` and `fog_dhcp_range_end`. A fresh install with
+these settings omits router and DNS options for imaging clients. The server
+can use another interface for installer downloads. Leave `fog_isolated_dhcp`
+disabled when a separate server provides DHCP.
+
+To restore a missing address on an existing Ubuntu server without rerunning the
+installer, run the initial play with `--tags fog_imaging_network` and pass
+`-e fog_imaging_interface=eth0` (using the actual interface name).
 
 Back up an existing server's database and settings before upgrading. The
 installer uses its saved interface, router and DNS settings on upgrades. Once

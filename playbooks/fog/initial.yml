@@ -5,10 +5,12 @@
   vars_files:
     - vars/defaults.yml
   vars:
+    fog_netplan_imaging: "{{ fog_isolated_dhcp | bool and ansible_facts.distribution == 'Ubuntu' }}"
     fog_imaging_address_interfaces: >-
       {{ fog_imaging_addresses.stdout_lines | default([])
          | map('split') | selectattr('3', 'equalto', fog_imaging_cidr)
-         | map(attribute='1') | list }}
+         | map(attribute='1') | map('regex_replace', '@.*$', '') | list }}
+    fog_selected_imaging_interface: "{{ fog_imaging_interface or (fog_imaging_address_interfaces | first | default('')) }}"
 
   tasks:
     - name: Install base packages
@@ -49,7 +51,7 @@
           - fog_imaging_interface in ansible_facts.interfaces
         fail_msg: Set fog_imaging_interface to the dedicated imaging NIC.
       when: >-
-        fog_manage_imaging_network | bool or
+        (fog_manage_imaging_network | bool and not fog_netplan_imaging) or
         (fog_run_installer | bool and fog_imaging_interface | length > 0)
 
     - name: Configure the dedicated imaging interface
@@ -61,25 +63,76 @@
         gw4: "{{ fog_imaging_gateway | default(omit, true) }}"
         never_default4: "{{ true if not fog_imaging_gateway else omit }}"
         state: present
-      when: fog_manage_imaging_network | bool
+      when: fog_manage_imaging_network | bool and not fog_netplan_imaging
 
-    - name: Find the interface with the isolated imaging IPv4 address
-      ansible.builtin.command:
-        argv: >-
-          {{ ['ip', '-4', '-o', 'addr', 'show', 'scope', 'global']
-             + (['dev', fog_imaging_interface] if fog_imaging_interface else []) }}
-      register: fog_imaging_addresses
-      changed_when: false
-      check_mode: false
-      when: fog_run_installer | bool and fog_isolated_dhcp | bool
+    - name: Configure the isolated imaging network
+      when: fog_isolated_dhcp | bool
+      tags: fog_imaging_network
+      block:
+        - name: Find the interface with the isolated imaging IPv4 address
+          ansible.builtin.command:
+            argv: >-
+              {{ ['ip', '-4', '-o', 'addr', 'show', 'scope', 'global']
+                 + (['dev', fog_imaging_interface] if fog_imaging_interface else []) }}
+          register: fog_imaging_addresses
+          changed_when: false
+          check_mode: false
 
-    - name: Require one interface with the isolated imaging IPv4 address
-      ansible.builtin.assert:
-        that: fog_imaging_address_interfaces | length == 1
-        fail_msg: >-
-          Assign {{ fog_imaging_cidr }} to the imaging NIC before running the installer.
-          If multiple NICs have that address, set fog_imaging_interface explicitly.
-      when: fog_run_installer | bool and fog_isolated_dhcp | bool
+        - name: Require an unambiguous imaging interface
+          ansible.builtin.assert:
+            that:
+              - fog_selected_imaging_interface in ansible_facts.interfaces
+              - fog_imaging_address_interfaces | length == 1 or (fog_netplan_imaging and fog_imaging_interface | length > 0)
+            fail_msg: >-
+              Set fog_imaging_interface to the dedicated imaging NIC.
+              On Debian, also assign {{ fog_imaging_cidr }} before running the installer.
+
+        - name: Persist the isolated imaging address on Ubuntu
+          when: fog_netplan_imaging
+          block:
+            - name: Write the Netplan configuration for the imaging interface
+              ansible.builtin.copy:
+                dest: /etc/netplan/99-nerc-fog-imaging.yaml
+                owner: root
+                group: root
+                mode: "0600"
+                content: |
+                  network:
+                    version: 2
+                    ethernets:
+                      {{ fog_selected_imaging_interface | to_json }}:
+                        dhcp4: false
+                        addresses:
+                          - {{ fog_imaging_cidr | to_json }}
+              register: fog_imaging_netplan
+
+            - name: Apply the imaging address
+              ansible.builtin.command: netplan apply
+              register: fog_imaging_netplan_apply
+              changed_when: true
+              when: fog_imaging_netplan.changed or fog_imaging_address_interfaces | length == 0
+
+            - name: Verify the configured imaging address
+              ansible.builtin.command:
+                argv: [ip, -4, -o, addr, show, dev, "{{ fog_selected_imaging_interface }}", scope, global]
+              register: fog_imaging_live
+              changed_when: false
+              until: fog_imaging_cidr in fog_imaging_live.stdout.split()
+              retries: 5
+              delay: 2
+              when: not ansible_check_mode
+
+            - name: Check whether Kea is already running
+              ansible.builtin.service_facts:
+              when: fog_imaging_netplan_apply is changed
+
+            - name: Restart Kea after applying the imaging address
+              ansible.builtin.systemd_service:
+                name: kea-dhcp4-server
+                state: restarted
+              when: >-
+                fog_imaging_netplan_apply is changed and
+                ansible_facts.services.get('kea-dhcp4-server.service', {}).get('state') == 'running'
 
     - name: Check for saved installer settings
       ansible.builtin.stat:
@@ -102,7 +155,7 @@
           - --endrange
           - "{{ fog_dhcp_range_end }}"
       environment:
-        NET_interface: "{{ (fog_imaging_address_interfaces | first | default(fog_imaging_interface)) if not fog_saved_settings.stat.exists else '' }}"
+        NET_interface: "{{ fog_selected_imaging_interface if not fog_saved_settings.stat.exists else '' }}"
         # Nonempty values skip the prompts. Kea emits only valid IPv4 options.
         DHCP_router: "{{ '# No router address added' if fog_isolated_dhcp | bool and not fog_saved_settings.stat.exists else '' }}"
         DHCP_dns_server_ip: "{{ 'none' if fog_isolated_dhcp | bool and not fog_saved_settings.stat.exists else '' }}"
