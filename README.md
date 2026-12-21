@@ -60,13 +60,14 @@ a local Unix socket with root socket authentication. Set `fog_db_name` or
 
 ## Deploy the prebuilt NERC initramfs
 
-The default artifact is `files/fog/init_nerc_1.8.1_de518da.xz`. Ansible verifies its
+The default artifact is `files/fog/init_nerc_1.8.1_552f21e.xz`. Ansible verifies its
 SHA-256 checksum on the controller before it copies the image to the directory
 configured by `FOG_TFTP_PXE_KERNEL_DIR`. The play uses the matching stock
 x86-64 FOG kernel by default. The bundled NERC scripts are pinned to FOS commit
-`de518da1f55597435280e264fe750a68ed0a8adf`. The base image is the official
+`552f21e2084b87521d586be841806d22a261068e`. The base image is the official
 FOS 1.8.1 x86-64 initramfs from commit `6911ffd7e24df6bd11fa50db9c8a8fe152e7f8f4`.
-It replaces `bin/fog` and `bin/fog.auto.reg` and adds `bin/fog.nerc.wait`.
+It replaces `bin/fog`, `bin/fog.auto.reg`, `bin/fog.diskdiag` and
+`etc/init.d/S99fog` and adds `bin/fog.nerc.wait`.
 The original initramfs SHA-256 is
 `b8f9e1dde31e3683f8c09b9a9885e88740e9f2f53af71eb29bd64f3abb8aa15e`.
 
@@ -90,6 +91,14 @@ the next PXE boot. Set `fog_nerc_default_menu: true` to use NERC
 as the countdown default on an x86-64 imaging network. The entry is installed
 without replacing an unrelated existing default unless that option is enabled.
 On migration, an old NERC countdown default is cleared when this option is off.
+
+After a client registers and starts waiting, queue **Disk Diagnostics** to
+collect SMART results under **Host Management → Disk Health**. When the task
+can run with the loaded kernel and initramfs, the client completes it and
+returns to waiting. A standalone **Debug** task opens a console in the FOS
+session already running. A compatible debug deploy or debug Disk Diagnostics
+task also opens that console. Type `fog` when ready to start the underlying
+deploy or diagnostics task.
 
 The throughput test connects to the boot menu's storage node on TCP 5202.
 The config play installs the listener on the FOG server. On a deployment with

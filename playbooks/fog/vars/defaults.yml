@@ -15,7 +15,7 @@ fog_db_name: fog
 fog_db_socket: /run/mysqld/mysqld.sock
 fog_desktop_user: "{{ ansible_user | default('') }}"
 fog_fos_artifact_dir: "{{ playbook_dir }}/../../files/fog"
-fog_fos_source_ref: de518da1f55597435280e264fe750a68ed0a8adf
+fog_fos_source_ref: 552f21e2084b87521d586be841806d22a261068e
 fog_fos_init: "init_nerc_1.8.1_{{ fog_fos_source_ref[:7] }}.xz"
 fog_fos_kernel: bzImage
 fog_nerc_default_menu: false
