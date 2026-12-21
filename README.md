@@ -60,11 +60,11 @@ a local Unix socket with root socket authentication. Set `fog_db_name` or
 
 ## Deploy the prebuilt NERC initramfs
 
-The default artifact is `files/fog/init_nerc_1.8.1_5371f11.xz`. Ansible verifies its
+The default artifact is `files/fog/init_nerc_1.8.1_55fbdda.xz`. Ansible verifies its
 SHA-256 checksum on the controller before it copies the image to the directory
 configured by `FOG_TFTP_PXE_KERNEL_DIR`. The play uses the matching stock
 x86-64 FOG kernel by default. The bundled NERC scripts are pinned to FOS commit
-`5371f11ed737d44ff7bff1facb07df1ed1c411f3`. The base image is the official
+`55fbdda85f149343b90cbd0680165bb7374d6209`. The base image is the official
 FOS 1.8.1 x86-64 initramfs from commit `6911ffd7e24df6bd11fa50db9c8a8fe152e7f8f4`.
 It replaces `bin/fog`, `bin/fog.auto.reg`, `bin/fog.debug`, `bin/fog.diskdiag` and
 `etc/init.d/S99fog` and adds `bin/fog.nerc.wait`.
@@ -84,10 +84,10 @@ your boot chain if using Secure Boot, and set `fog_fos_kernel` to its basename.
 On an x86-64 PXE client, select **Register host and wait for task (NERC)**, then
 queue a deploy to a disposable disk. For a capture, confirm the task is queued
 and boot the client from its wired PXE entry. If you queue the capture while
-FOS is waiting, FOS reboots and the firmware selects the next boot device.
-Choose PXE again from the one-time boot menu, or put PXE before the local disk
-in the firmware boot order. FOG starts the queued capture automatically on
-the next PXE boot. Set `fog_nerc_default_menu: true` to use NERC
+FOS is waiting, it tries to schedule the current UEFI PXE entry for the next
+boot. If the console says to boot from PXE, choose it from the firmware boot
+menu. FOG starts the queued capture automatically on the next PXE boot.
+Set `fog_nerc_default_menu: true` to use NERC
 as the countdown default on an x86-64 imaging network. The entry is installed
 without replacing an unrelated existing default unless that option is enabled.
 On migration, an old NERC countdown default is cleared when this option is off.
