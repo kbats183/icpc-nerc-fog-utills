@@ -34,15 +34,23 @@ write a NetworkManager profile for a dedicated imaging NIC, set
 `fog_imaging_cidr` and `fog_imaging_gateway`. Activate the profile from the
 server console if changing the active connection.
 
-On the server, run `cd /opt/fogproject/bin && sudo ./installfog.sh` and complete
-FOG's installer prompts for the imaging interface, DHCP and storage. Use the
-upstream installer for upgrades as well. For unattended installs or upgrades,
-set `fog_run_installer: true` and provide any needed `fog_installer_args` as a
-list of upstream CLI arguments. This runs the installer with `-y` on each
-explicitly enabled run. If you have an existing FOG server,
-back up its database and settings before upgrading, then proceed to the NERC
-configuration once the schema is current. This playbook expects MariaDB on a
-local Unix socket with root socket authentication. Set `fog_db_name` or
+The playbook runs the pinned upstream installer with `-y` by default, including
+on upgrades. Set `fog_run_installer: false` to prepare a checkout for a manual
+install. Use `fog_installer_args` for additional upstream CLI arguments.
+
+For a new server on an isolated imaging network, set `fog_isolated_dhcp: true`
+and have the static address from `fog_imaging_cidr` active before installing.
+Ansible selects the interface that has that address. Set
+`fog_imaging_interface` if you want to name it explicitly. The installer uses
+Kea with the pool from `fog_dhcp_range_start` and `fog_dhcp_range_end`. A fresh
+install with these settings omits router and DNS options for imaging clients.
+The server can use another interface for installer downloads. Leave
+`fog_isolated_dhcp` disabled when a separate server provides DHCP.
+
+Back up an existing server's database and settings before upgrading. The
+installer uses its saved interface, router and DNS settings on upgrades. Once
+the schema is current, run the NERC configuration play. It expects MariaDB on
+a local Unix socket with root socket authentication. Set `fog_db_name` or
 `fog_db_socket` if your local database uses different values.
 
 ## Deploy the prebuilt NERC initramfs
@@ -80,8 +88,17 @@ separate storage nodes, run the listener where clients will test or set
 `fog_nerc_iperf: false`. Use `sudo journalctl -u nerc-iperf -f` for throughput
 and MAC logs. Use FOG's own Debug Mode for an interactive shell.
 
-The legacy desktop setup and the 2025 web patch are no longer part of the server
-automation. The multicast reset script remains a manual troubleshooting tool.
+If the SSH user has a `Desktop` directory, the config play adds a **FOG Web
+Interface** shortcut that opens `http://localhost/fog/management` in the default
+browser. Set `fog_desktop_user` if you sign in to the desktop with a different
+account. On Ubuntu GNOME, right-click the shortcut and choose **Allow
+Launching** if prompted. To install just the shortcut, rerun the config play
+with `--tags fog_desktop`.
+
+On Apache, the config play redirects `/` to `/fog/management`. Use
+`--tags fog_web_redirect` to apply just the redirect.
+
+The multicast reset script remains a manual troubleshooting tool.
 
 ## Roll back the NERC boot configuration
 

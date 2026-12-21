@@ -208,7 +208,63 @@
       notify: Invalidate the FOG settings cache
       when: not ansible_check_mode
 
+    - name: Check for Apache's enabled configuration directory
+      ansible.builtin.stat:
+        path: /etc/apache2/conf-enabled
+      register: fog_apache_conf
+      tags: fog_web_redirect
+
+    - name: Redirect the FOG server's Apache root to management
+      ansible.builtin.copy:
+        dest: /etc/apache2/conf-enabled/nerc-fog-management.conf
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/sbin/apache2ctl -t -c 'Include %s'
+        content: |
+          RedirectMatch 302 "^/$" "/fog/management"
+      when: fog_apache_conf.stat.isdir | default(false)
+      notify: Reload Apache
+      tags: fog_web_redirect
+
+    - name: Install the FOG Web Interface desktop shortcut
+      when: fog_desktop_user | length > 0
+      tags: fog_desktop
+      vars:
+        fog_desktop_home: "{{ ansible_facts.getent_passwd[fog_desktop_user][4] }}"
+      block:
+        - name: Look up the desktop account
+          ansible.builtin.getent:
+            database: passwd
+            key: "{{ fog_desktop_user }}"
+
+        - name: Check for the user's Desktop directory
+          ansible.builtin.stat:
+            path: "{{ fog_desktop_home }}/Desktop"
+          register: fog_desktop_dir
+
+        - name: Write the desktop launcher
+          ansible.builtin.copy:
+            dest: "{{ fog_desktop_home }}/Desktop/FOG Web Interface.desktop"
+            owner: "{{ fog_desktop_user }}"
+            group: "{{ ansible_facts.getent_passwd[fog_desktop_user][2] }}"
+            mode: "0755"
+            content: |
+              [Desktop Entry]
+              Type=Application
+              Name=FOG Web Interface
+              Exec=xdg-open http://localhost/fog/management
+              Icon=web-browser
+              Terminal=false
+              Categories=Network;
+          when: fog_desktop_dir.stat.isdir | default(false)
+
   handlers:
+    - name: Reload Apache
+      ansible.builtin.systemd_service:
+        name: apache2
+        state: reloaded
+
     - name: Restart NERC throughput service
       ansible.builtin.systemd_service:
         name: nerc-iperf.service

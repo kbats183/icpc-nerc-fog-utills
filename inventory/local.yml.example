@@ -4,8 +4,17 @@
 fog_source_repo: https://github.com/FOGProject/fogproject.git
 fog_source_ref: cd60b891acadc912b591bd9e91dff9cedbabbe2c
 
+# The upstream installer runs unattended by default.
+# fog_run_installer: false
+
+# For a new FOG server on an isolated Kea imaging network:
+# fog_isolated_dhcp: true
+# fog_imaging_cidr: 10.172.0.1/16
+# fog_imaging_interface: eth0  # Optional when the imaging address is already active.
+# fog_dhcp_range_start: 10.172.0.10
+# fog_dhcp_range_end: 10.172.255.254
+
 # Override when deploying a different prebuilt NERC initramfs.
 # fog_fos_init: init_nerc_1.8.1_84f9866.xz
 # fog_nerc_default_menu: true
 # fog_manage_imaging_network: true
-# fog_imaging_interface: enp1s0

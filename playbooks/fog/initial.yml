@@ -4,6 +4,11 @@
   become: true
   vars_files:
     - vars/defaults.yml
+  vars:
+    fog_imaging_address_interfaces: >-
+      {{ fog_imaging_addresses.stdout_lines | default([])
+         | map('split') | selectattr('3', 'equalto', fog_imaging_cidr)
+         | map(attribute='1') | list }}
 
   tasks:
     - name: Install base packages
@@ -43,7 +48,9 @@
         that:
           - fog_imaging_interface in ansible_facts.interfaces
         fail_msg: Set fog_imaging_interface to the dedicated imaging NIC.
-      when: fog_manage_imaging_network | bool
+      when: >-
+        fog_manage_imaging_network | bool or
+        (fog_run_installer | bool and fog_imaging_interface | length > 0)
 
     - name: Configure the dedicated imaging interface
       community.general.nmcli:
@@ -56,10 +63,49 @@
         state: present
       when: fog_manage_imaging_network | bool
 
-    - name: Run the upstream installer when requested
+    - name: Find the interface with the isolated imaging IPv4 address
       ansible.builtin.command:
-        argv: "{{ ['./installfog.sh', '-y'] + fog_installer_args }}"
+        argv: >-
+          {{ ['ip', '-4', '-o', 'addr', 'show', 'scope', 'global']
+             + (['dev', fog_imaging_interface] if fog_imaging_interface else []) }}
+      register: fog_imaging_addresses
+      changed_when: false
+      check_mode: false
+      when: fog_run_installer | bool and fog_isolated_dhcp | bool
+
+    - name: Require one interface with the isolated imaging IPv4 address
+      ansible.builtin.assert:
+        that: fog_imaging_address_interfaces | length == 1
+        fail_msg: >-
+          Assign {{ fog_imaging_cidr }} to the imaging NIC before running the installer.
+          If multiple NICs have that address, set fog_imaging_interface explicitly.
+      when: fog_run_installer | bool and fog_isolated_dhcp | bool
+
+    - name: Check for saved installer settings
+      ansible.builtin.stat:
+        path: /opt/fog/.fogsettings
+      register: fog_saved_settings
+      when: fog_run_installer | bool
+
+    - name: Run the upstream installer unattended
+      ansible.builtin.command:
+        argv: "{{ ['./installfog.sh', '-y'] + fog_installer_args + (fog_isolated_dhcp_args if fog_isolated_dhcp | bool else []) }}"
         chdir: "{{ fog_source_dest }}/bin"
+      vars:
+        fog_isolated_dhcp_args:
+          - --server-ip
+          - "{{ fog_imaging_cidr.split('/')[0] }}"
+          - --dhcp-engine
+          - kea
+          - --startrange
+          - "{{ fog_dhcp_range_start }}"
+          - --endrange
+          - "{{ fog_dhcp_range_end }}"
+      environment:
+        NET_interface: "{{ (fog_imaging_address_interfaces | first | default(fog_imaging_interface)) if not fog_saved_settings.stat.exists else '' }}"
+        # Nonempty values skip the prompts. Kea emits only valid IPv4 options.
+        DHCP_router: "{{ '# No router address added' if fog_isolated_dhcp | bool and not fog_saved_settings.stat.exists else '' }}"
+        DHCP_dns_server_ip: "{{ 'none' if fog_isolated_dhcp | bool and not fog_saved_settings.stat.exists else '' }}"
       when: fog_run_installer | bool
 
     - name: Show the upstream installer command
